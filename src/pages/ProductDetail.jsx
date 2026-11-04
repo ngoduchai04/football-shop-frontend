@@ -1,17 +1,11 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
-import { useEffect, useState } from "react";
-import {
-  Link,
-  useNavigate,
-  useParams,
-} from "react-router-dom";
-
-import {
-  getProductById,
-  getProductVariants,
-} from "../services/productService";
+import { getProductById, getProductVariants } from "../services/productService";
 
 import { addToCart } from "../services/cartService";
+import api from "../services/api";
+import ProductGallery from "../components/ProductGallery";
 import { isAuthenticated } from "../services/authService";
 
 // ======================================
@@ -21,11 +15,7 @@ import { isAuthenticated } from "../services/authService";
 const formatPrice = (price) => {
   const number = Number(price);
 
-  if (
-    price === null ||
-    price === undefined ||
-    !Number.isFinite(number)
-  ) {
+  if (price === null || price === undefined || !Number.isFinite(number)) {
     return "Liên hệ";
   }
 
@@ -41,18 +31,11 @@ const formatPrice = (price) => {
 // ======================================
 
 const getCollectionInfo = (product) => {
-  const categoryId = String(
-    product.categoryId ?? ""
-  );
+  const categoryId = String(product.categoryId ?? "");
 
-  const categoryName = String(
-    product.categoryName ?? ""
-  ).toLowerCase();
+  const categoryName = String(product.categoryName ?? "").toLowerCase();
 
-  if (
-    categoryId === "1" ||
-    categoryName.includes("áo khoác")
-  ) {
+  if (categoryId === "1" || categoryName.includes("áo khoác")) {
     return {
       label: "VINTAGE JACKETS",
       type: "Jackets",
@@ -80,6 +63,34 @@ const getCollectionInfo = (product) => {
 };
 
 // ======================================
+// CHUẨN HÓA URL ẢNH CHO MOBILE / VITE PROXY
+// ======================================
+
+function resolveImageUrl(value) {
+  if (typeof value !== "string") return "";
+
+  const url = value.trim();
+  if (!url) return "";
+
+  try {
+    const parsed = new URL(url);
+    const isLocalBackend =
+      ["localhost", "127.0.0.1"].includes(parsed.hostname) &&
+      parsed.port === "8080";
+
+    if (isLocalBackend && parsed.pathname.startsWith("/api/uploads/images/")) {
+      // Trình duyệt gọi qua cùng host/cổng Vite;
+      // Vite proxy chuyển tiếp đến Spring Boot trên máy Windows.
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+  } catch {
+    // URL tương đối như /images/ao.jpg: giữ nguyên.
+  }
+
+  return url;
+}
+
+// ======================================
 // TRANG CHI TIẾT SẢN PHẨM
 // ======================================
 
@@ -89,20 +100,26 @@ function ProductDetail() {
 
   const [product, setProduct] = useState(null);
   const [variants, setVariants] = useState([]);
-  const [selectedVariant, setSelectedVariant] =
-    useState(null);
+  const [selectedVariant, setSelectedVariant] = useState(null);
 
   const [quantity, setQuantity] = useState(1);
 
   const [loading, setLoading] = useState(true);
-  const [addingToCart, setAddingToCart] =
-    useState(false);
+  const [addingToCart, setAddingToCart] = useState(false);
 
   const [error, setError] = useState("");
   const [cartMessage, setCartMessage] = useState("");
   const [cartError, setCartError] = useState("");
+  const [toastVisible, setToastVisible] = useState(false);
+  const toastTimeoutRef = useRef(null);
 
-  const [imageError, setImageError] = useState(false);
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) window.clearTimeout(toastTimeoutRef.current);
+    };
+  }, []);
+
+  const [galleryImages, setGalleryImages] = useState([]);
 
   // ======================================
   // 1. LẤY THÔNG TIN TỪ SPRING BOOT
@@ -123,38 +140,38 @@ function ProductDetail() {
 
         setCartMessage("");
         setCartError("");
-        setImageError(false);
+        setToastVisible(false);
+        setGalleryImages([]);
 
-        const [productData, variantData] =
-          await Promise.all([
-            getProductById(id),
-            getProductVariants(id),
-          ]);
+        const [productData, variantData, galleryResult] = await Promise.all([
+          getProductById(id),
+          getProductVariants(id),
+          api.get(`/api/products/${id}/images`).catch((err) => {
+            // API gallery chưa chạy: vẫn cho xem ảnh đại diện và đặt hàng.
+            console.warn("Chưa tải được ảnh phụ:", err);
+            return { data: [] };
+          }),
+        ]);
 
-        if (
-          !productData ||
-          !Array.isArray(variantData)
-        ) {
-          throw new Error(
-            "Dữ liệu sản phẩm không hợp lệ."
-          );
+        if (!productData || !Array.isArray(variantData)) {
+          throw new Error("Dữ liệu sản phẩm không hợp lệ.");
         }
 
         if (active) {
           setProduct(productData);
           setVariants(variantData);
+          setGalleryImages(
+            Array.isArray(galleryResult.data) ? galleryResult.data : [],
+          );
         }
       } catch (err) {
-        console.error(
-          "Lỗi tải chi tiết sản phẩm:",
-          err
-        );
+        console.error("Lỗi tải chi tiết sản phẩm:", err);
 
         if (active) {
           setError(
             err.response?.status === 404
               ? "Sản phẩm không tồn tại hoặc đã ngừng bán."
-              : "Không thể tải thông tin sản phẩm."
+              : "Không thể tải thông tin sản phẩm.",
           );
         }
       } finally {
@@ -176,10 +193,7 @@ function ProductDetail() {
   // ======================================
 
   const handleSelectSize = (variant) => {
-    if (
-      Number(variant.stockQuantity) <= 0 ||
-      addingToCart
-    ) {
+    if (Number(variant.stockQuantity) <= 0 || addingToCart) {
       return;
     }
 
@@ -194,17 +208,12 @@ function ProductDetail() {
   // 3. KIỂM TRA TỒN KHO
   // ======================================
 
-  const stock = Math.max(
-    0,
-    Number(selectedVariant?.stockQuantity ?? 0)
-  );
+  const stock = Math.max(0, Number(selectedVariant?.stockQuantity ?? 0));
 
-  const isOutOfStock =
-    selectedVariant !== null && stock <= 0;
+  const isOutOfStock = selectedVariant !== null && stock <= 0;
 
   const hasAvailableSizes = variants.some(
-    (variant) =>
-      Number(variant.stockQuantity) > 0
+    (variant) => Number(variant.stockQuantity) > 0,
   );
 
   // ======================================
@@ -216,29 +225,21 @@ function ProductDetail() {
 
     setCartMessage("");
     setCartError("");
+    setToastVisible(false);
+    if (toastTimeoutRef.current) window.clearTimeout(toastTimeoutRef.current);
 
     if (!selectedVariant) {
-      setCartError(
-        "Vui lòng chọn kích cỡ trước khi thêm vào giỏ hàng."
-      );
+      setCartError("Vui lòng chọn kích cỡ trước khi thêm vào giỏ hàng.");
       return;
     }
 
     if (stock <= 0) {
-      setCartError(
-        "Kích cỡ này hiện đã hết hàng."
-      );
+      setCartError("Kích cỡ này hiện đã hết hàng.");
       return;
     }
 
-    if (
-      !Number.isInteger(quantity) ||
-      quantity < 1 ||
-      quantity > stock
-    ) {
-      setCartError(
-        "Số lượng không hợp lệ hoặc vượt quá tồn kho."
-      );
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > stock) {
+      setCartError("Số lượng không hợp lệ hoặc vượt quá tồn kho.");
       return;
     }
 
@@ -256,33 +257,26 @@ function ProductDetail() {
     try {
       setAddingToCart(true);
 
-      await addToCart(
-        selectedVariant.variantId,
-        quantity
-      );
+      await addToCart(selectedVariant.variantId, quantity);
 
       setCartMessage(
-        `Đã thêm ${quantity} sản phẩm size ${selectedVariant.size} vào giỏ hàng.`
+        `Đã thêm ${quantity} sản phẩm size ${selectedVariant.size} vào giỏ hàng.`,
       );
+      setToastVisible(true);
+      window.dispatchEvent(new Event("footballshop-cart-updated"));
+      toastTimeoutRef.current = window.setTimeout(() => {
+        setToastVisible(false);
+      }, 5500);
     } catch (err) {
-      console.error(
-        "Lỗi thêm vào giỏ hàng:",
-        err
-      );
+      console.error("Lỗi thêm vào giỏ hàng:", err);
 
       const status = err.response?.status;
 
       if (status === 401) {
-        sessionStorage.removeItem(
-          "footballshop_token"
-        );
-        sessionStorage.removeItem(
-          "footballshop_user"
-        );
+        sessionStorage.removeItem("footballshop_token");
+        sessionStorage.removeItem("footballshop_user");
 
-        window.dispatchEvent(
-          new Event("footballshop-auth-change")
-        );
+        window.dispatchEvent(new Event("footballshop-auth-change"));
 
         navigate("/login", {
           state: {
@@ -290,24 +284,15 @@ function ProductDetail() {
           },
         });
       } else if (status === 403) {
+        setCartError("Tài khoản không được phép thực hiện thao tác này.");
+      } else if (status === 400 || status === 409) {
         setCartError(
-          "Tài khoản không được phép thực hiện thao tác này."
-        );
-      } else if (
-        status === 400 ||
-        status === 409
-      ) {
-        setCartError(
-          "Không thể thêm sản phẩm. Vui lòng kiểm tra số lượng hoặc tồn kho."
+          "Không thể thêm sản phẩm. Vui lòng kiểm tra số lượng hoặc tồn kho.",
         );
       } else if (status === 404) {
-        setCartError(
-          "Sản phẩm hoặc kích cỡ không còn tồn tại."
-        );
+        setCartError("Sản phẩm hoặc kích cỡ không còn tồn tại.");
       } else {
-        setCartError(
-          "Không thể thêm vào giỏ hàng. Vui lòng thử lại."
-        );
+        setCartError("Không thể thêm vào giỏ hàng. Vui lòng thử lại.");
       }
     } finally {
       setAddingToCart(false);
@@ -326,9 +311,7 @@ function ProductDetail() {
             FOOTBALL VINTAGE
           </p>
 
-          <p className="font-serif text-2xl italic">
-            Đang tải sản phẩm...
-          </p>
+          <p className="font-serif text-2xl italic">Đang tải sản phẩm...</p>
         </div>
       </div>
     );
@@ -345,9 +328,7 @@ function ProductDetail() {
           FOOTBALL VINTAGE
         </p>
 
-        <h2 className="font-serif text-4xl font-bold">
-          Product unavailable.
-        </h2>
+        <h2 className="font-serif text-4xl font-bold">Product unavailable.</h2>
 
         <p className="mt-5 text-sm text-[#68635c]">
           {error || "Không tìm thấy sản phẩm."}
@@ -366,6 +347,14 @@ function ProductDetail() {
   const collection = getCollectionInfo(product);
 
   const imageUrl = product.imageUrl?.trim() || "";
+  const images = [
+    ...(imageUrl ? [{ imageId: "primary", imageUrl }] : []),
+    ...galleryImages
+      .filter(
+        (item) => typeof item.imageUrl === "string" && item.imageUrl.trim(),
+      )
+      .filter((item) => item.imageUrl.trim() !== imageUrl),
+  ];
 
   // ======================================
   // 7. GIAO DIỆN CHI TIẾT VINTAGE
@@ -373,7 +362,6 @@ function ProductDetail() {
 
   return (
     <div className="min-h-screen bg-[#f7f4ed] text-[#1c1b19]">
-
       {/* THANH THƯƠNG HIỆU */}
       <div className="border-b border-[#d9d0c0] bg-[#ebe5da]">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-6 py-4 lg:px-12">
@@ -388,7 +376,6 @@ function ProductDetail() {
       </div>
 
       <div className="mx-auto max-w-[1440px] px-6 py-10 lg:px-12 lg:py-14">
-
         {/* ================================= */}
         {/* BREADCRUMB */}
         {/* ================================= */}
@@ -397,19 +384,13 @@ function ProductDetail() {
           aria-label="Đường dẫn sản phẩm"
           className="mb-10 flex flex-wrap items-center gap-3 text-xs text-[#857d73]"
         >
-          <Link
-            to="/"
-            className="transition hover:text-[#792f3b]"
-          >
+          <Link to="/" className="transition hover:text-[#792f3b]">
             Trang chủ
           </Link>
 
           <span>/</span>
 
-          <Link
-            to="/products"
-            className="transition hover:text-[#792f3b]"
-          >
+          <Link to="/products" className="transition hover:text-[#792f3b]">
             Shop All
           </Link>
 
@@ -430,50 +411,18 @@ function ProductDetail() {
         </nav>
 
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-16">
-
           {/* ================================= */}
           {/* HÌNH ẢNH SẢN PHẨM */}
           {/* ================================= */}
 
           <section>
-            <div className="relative flex min-h-[460px] items-center justify-center overflow-hidden border border-[#d9d0c0] bg-[#ede8df] sm:min-h-[560px]">
-
-              {imageUrl && !imageError ? (
-                <img
-                  src={imageUrl}
-                  alt={product.productName}
-                  onError={() => setImageError(true)}
-                  className="h-full max-h-[650px] w-full object-contain"
-                />
-              ) : (
-                <div className="flex flex-col items-center gap-4 p-12 text-center text-[#857d73]">
-
-                  <svg
-                    width="74"
-                    height="74"
-                    viewBox="0 0 64 64"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M20 12 12 17 4 35l12 6 5-10v23h22V31l5 10 12-6-8-18-8-5-8 8h-8l-8-8Z" />
-                    <path d="M24 12c1 6 4 9 8 9s7-3 8-9" />
-                  </svg>
-
-                  <span className="text-sm">
-                    Chưa có ảnh sản phẩm
-                  </span>
-                </div>
-              )}
-
-              {/* NHÃN THƯƠNG HIỆU */}
-              <span className="absolute left-5 top-5 border border-[#792f3b]/25 bg-[#f7f4ed]/95 px-4 py-2 text-[10px] font-black uppercase tracking-[0.15em] text-[#792f3b]">
-                FV / HERITAGE SPORTSWEAR
-              </span>
-            </div>
+            <ProductGallery
+              productName={product.productName}
+              images={images.map((image) => ({
+                ...image,
+                imageUrl: resolveImageUrl(image.imageUrl),
+              }))}
+            />
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-[#857d73]">
@@ -492,8 +441,8 @@ function ProductDetail() {
               </p>
 
               <p className="mt-2 text-sm leading-7 text-[#68635c]">
-                Thời trang thể thao mang tinh thần cổ điển,
-                được lựa chọn cho phong cách hằng ngày.
+                Thời trang thể thao mang tinh thần cổ điển, được lựa chọn cho
+                phong cách hằng ngày.
               </p>
             </div>
           </section>
@@ -503,7 +452,6 @@ function ProductDetail() {
           {/* ================================= */}
 
           <section className="flex flex-col">
-
             {/* DANH MỤC */}
             <p className="mb-5 text-[11px] font-black uppercase tracking-[0.28em] text-[#792f3b]">
               {collection.label}
@@ -521,15 +469,12 @@ function ProductDetail() {
 
             {/* GIÁ */}
             <div className="mt-7 flex flex-wrap items-end justify-between gap-4">
-
               <p className="text-3xl font-black text-[#792f3b] sm:text-4xl">
                 {formatPrice(product.price)}
               </p>
 
               <p className="text-xs font-bold uppercase tracking-[0.1em] text-[#465743]">
-                {hasAvailableSizes
-                  ? "IN STOCK"
-                  : "OUT OF STOCK"}
+                {hasAvailableSizes ? "IN STOCK" : "OUT OF STOCK"}
               </p>
             </div>
 
@@ -540,7 +485,6 @@ function ProductDetail() {
             {/* ================================= */}
 
             <div className="mb-9">
-
               <h2 className="mb-4 text-xs font-black uppercase tracking-[0.16em] text-[#1c1b19]">
                 The Details / Mô tả sản phẩm
               </h2>
@@ -549,7 +493,6 @@ function ProductDetail() {
                 {product.description ||
                   "Thiết kế thời trang thể thao thuộc bộ sưu tập Football Vintage. Thông tin chi tiết sẽ được cập nhật."}
               </p>
-
             </div>
 
             {/* ================================= */}
@@ -558,7 +501,6 @@ function ProductDetail() {
 
             <div className="mb-9">
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-
                 <h2 className="text-xs font-black uppercase tracking-[0.16em]">
                   Select Your Size
                 </h2>
@@ -568,7 +510,6 @@ function ProductDetail() {
                     ? `Đã chọn: ${selectedVariant.size}`
                     : "Chưa chọn kích cỡ"}
                 </span>
-
               </div>
 
               {variants.length === 0 ? (
@@ -577,26 +518,18 @@ function ProductDetail() {
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-3">
-
                   {variants.map((variant) => {
                     const selected =
-                      selectedVariant?.variantId ===
-                      variant.variantId;
+                      selectedVariant?.variantId === variant.variantId;
 
-                    const outOfStock =
-                      Number(variant.stockQuantity) <= 0;
+                    const outOfStock = Number(variant.stockQuantity) <= 0;
 
                     return (
                       <button
                         key={variant.variantId}
                         type="button"
-                        disabled={
-                          outOfStock ||
-                          addingToCart
-                        }
-                        onClick={() =>
-                          handleSelectSize(variant)
-                        }
+                        disabled={outOfStock || addingToCart}
+                        onClick={() => handleSelectSize(variant)}
                         aria-pressed={selected}
                         title={
                           outOfStock
@@ -617,7 +550,6 @@ function ProductDetail() {
                       </button>
                     );
                   })}
-
                 </div>
               )}
             </div>
@@ -627,25 +559,17 @@ function ProductDetail() {
             {/* ================================= */}
 
             <div className="mb-9">
-
               <h2 className="mb-5 text-xs font-black uppercase tracking-[0.16em]">
                 Quantity / Số lượng
               </h2>
 
               <div className="flex w-fit items-center border border-[#d9d0c0] bg-[#fffdf9]">
-
                 <button
                   type="button"
                   aria-label="Giảm số lượng"
-                  disabled={
-                    !selectedVariant ||
-                    quantity <= 1 ||
-                    addingToCart
-                  }
+                  disabled={!selectedVariant || quantity <= 1 || addingToCart}
                   onClick={() =>
-                    setQuantity((previous) =>
-                      Math.max(1, previous - 1)
-                    )
+                    setQuantity((previous) => Math.max(1, previous - 1))
                   }
                   className="flex h-12 w-12 items-center justify-center text-xl transition hover:bg-[#ebe5da] disabled:cursor-not-allowed disabled:opacity-30"
                 >
@@ -660,14 +584,10 @@ function ProductDetail() {
                   type="button"
                   aria-label="Tăng số lượng"
                   disabled={
-                    !selectedVariant ||
-                    quantity >= stock ||
-                    addingToCart
+                    !selectedVariant || quantity >= stock || addingToCart
                   }
                   onClick={() =>
-                    setQuantity((previous) =>
-                      Math.min(stock, previous + 1)
-                    )
+                    setQuantity((previous) => Math.min(stock, previous + 1))
                   }
                   className="flex h-12 w-12 items-center justify-center text-xl transition hover:bg-[#ebe5da] disabled:cursor-not-allowed disabled:opacity-30"
                 >
@@ -677,7 +597,6 @@ function ProductDetail() {
 
               {/* TỒN KHO */}
               <div className="mt-5 text-sm">
-
                 {!selectedVariant ? (
                   <p className="text-[#857d73]">
                     Vui lòng chọn kích cỡ để xem tồn kho.
@@ -688,8 +607,7 @@ function ProductDetail() {
                   </p>
                 ) : (
                   <p className="font-semibold text-[#465743]">
-                    Còn {stock} sản phẩm size{" "}
-                    {selectedVariant.size}
+                    Còn {stock} sản phẩm size {selectedVariant.size}
                   </p>
                 )}
               </div>
@@ -708,23 +626,7 @@ function ProductDetail() {
               </div>
             )}
 
-            {cartMessage && (
-              <div
-                role="status"
-                className="mb-6 border-l-4 border-[#465743] bg-[#e8ede4] p-5 text-sm text-[#465743]"
-              >
-                <p className="font-bold">
-                  ✓ {cartMessage}
-                </p>
-
-                <Link
-                  to="/cart"
-                  className="mt-3 inline-block font-black underline underline-offset-4"
-                >
-                  Xem giỏ hàng →
-                </Link>
-              </div>
-            )}
+            {/* Thành công được hiển thị trong toast nổi phía dưới. */}
 
             {/* ================================= */}
             {/* NÚT THÊM VÀO GIỎ */}
@@ -733,13 +635,16 @@ function ProductDetail() {
             <button
               type="button"
               onClick={handleAddToCart}
-              disabled={
-                !hasAvailableSizes ||
-                isOutOfStock ||
-                addingToCart
-              }
-              className="flex w-full items-center justify-center gap-4 bg-[#792f3b] px-7 py-5 text-sm font-black uppercase tracking-[0.1em] text-white transition hover:bg-[#5f202e] disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={!hasAvailableSizes || isOutOfStock || addingToCart}
+              aria-busy={addingToCart}
+              className="group flex w-full items-center justify-center gap-4 bg-[#792f3b] px-7 py-5 text-sm font-black uppercase tracking-[0.1em] text-white transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#5f202e] hover:shadow-[0_10px_24px_rgba(121,47,59,0.2)] active:translate-y-0 motion-reduce:transform-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-none"
             >
+              {addingToCart && (
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none"
+                />
+              )}
               {addingToCart
                 ? "ĐANG THÊM VÀO GIỎ..."
                 : !hasAvailableSizes
@@ -747,28 +652,34 @@ function ProductDetail() {
                   : "ADD TO CART / THÊM VÀO GIỎ"}
 
               {!addingToCart && hasAvailableSizes && (
-                <span aria-hidden="true">→</span>
+                <span
+                  aria-hidden="true"
+                  className="transition-transform duration-300 group-hover:translate-x-1 motion-reduce:transform-none"
+                >
+                  →
+                </span>
               )}
             </button>
 
-            <p className="mt-4 text-center text-xs text-[#857d73]">
-              Bạn cần đăng nhập để thêm sản phẩm vào giỏ hàng.
-            </p>
+            {!isAuthenticated() && (
+              <p className="mt-4 text-center text-xs text-[#857d73]">
+                Bạn cần đăng nhập để thêm sản phẩm vào giỏ hàng.
+              </p>
+            )}
 
             {/* ================================= */}
             {/* THÔNG TIN BỔ SUNG */}
             {/* ================================= */}
 
             <div className="mt-10 grid grid-cols-1 gap-6 border-t border-[#d9d0c0] pt-9 sm:grid-cols-2">
-
               <div>
                 <p className="mb-3 text-xs font-black uppercase tracking-[0.13em] text-[#792f3b]">
                   SIZE & AVAILABILITY
                 </p>
 
                 <p className="text-sm leading-7 text-[#68635c]">
-                  Kích cỡ và số lượng tồn kho được
-                  cập nhật từ hệ thống quản lý sản phẩm.
+                  Kích cỡ và số lượng tồn kho được cập nhật từ hệ thống quản lý
+                  sản phẩm.
                 </p>
               </div>
 
@@ -778,8 +689,8 @@ function ProductDetail() {
                 </p>
 
                 <p className="text-sm leading-7 text-[#68635c]">
-                  Xem mô tả sản phẩm để tìm hiểu
-                  các thông tin do cửa hàng cung cấp.
+                  Xem mô tả sản phẩm để tìm hiểu các thông tin do cửa hàng cung
+                  cấp.
                 </p>
               </div>
             </div>
@@ -790,10 +701,50 @@ function ProductDetail() {
             >
               ← BACK TO COLLECTION
             </Link>
-
           </section>
         </div>
       </div>
+
+      {/* Toast thông báo thêm giỏ – không che khu vực chọn size */}
+      {toastVisible && cartMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 left-4 right-4 z-[70] mx-auto max-w-[420px] border border-[#b7c6af] border-l-[4px] border-l-[#465743] bg-[#fffdf9] p-5 text-[#1c1b19] shadow-[0_18px_60px_rgba(0,0,0,0.18)] motion-safe:animate-[fv-cart-toast_350ms_ease-out_both] sm:bottom-7 sm:left-auto sm:right-7 sm:mx-0"
+        >
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e8ede4] font-bold text-[#465743]"
+            >
+              ✓
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-black uppercase tracking-wide text-[#465743]">
+                Đã thêm vào giỏ hàng
+              </p>
+              <p className="mt-2 text-sm leading-6 text-[#68635c]">
+                {cartMessage}
+              </p>
+              <Link
+                to="/cart"
+                className="mt-3 inline-flex items-center gap-2 text-xs font-black uppercase tracking-wide text-[#792f3b] underline underline-offset-4 hover:text-[#5f202e]"
+              >
+                Xem giỏ hàng <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+            <button
+              type="button"
+              aria-label="Đóng thông báo"
+              onClick={() => setToastVisible(false)}
+              className="-mr-2 -mt-2 p-2 text-[#857d73] hover:text-[#792f3b]"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+      <style>{`@keyframes fv-cart-toast { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }`}</style>
     </div>
   );
 }

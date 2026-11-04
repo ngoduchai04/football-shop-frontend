@@ -1,1 +1,89 @@
 @import "tailwindcss";
+
+/* =========================================
+   FOOTBALL VINTAGE - HOVER ANIMATIONS
+   ========================================= */
+
+/* 1. HIỆU ỨNG CHUYỂN ĐỘNG CHUNG */
+
+:where(a, button, input, select, textarea) {
+  transition:
+    color 0.25s ease,
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    opacity 0.25s ease;
+}
+
+/* 2. MENU HEADER */
+
+@media (hover: hover) {
+  header nav a {
+    transition: color 0.3s ease;
+  }
+
+  header nav a:hover {
+    color: #792f3b;
+  }
+
+  /* 3. NÚT BẤM */
+
+  main button:not(:disabled):hover {
+    filter: brightness(1.06);
+  }
+
+  main button:not(:disabled):active {
+    filter: brightness(0.96);
+  }
+
+  /* 4. THẺ SẢN PHẨM TRANG CHỦ */
+
+  [data-product-slide] {
+    transition: filter 0.35s ease;
+  }
+
+  [data-product-slide]:hover {
+    filter: drop-shadow(0 10px 15px rgba(121, 47, 59, 0.12));
+  }
+
+  /* 5. ẢNH SẢN PHẨM PHÓNG TO NHẸ */
+
+  [data-product-slide] img {
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-product-slide]:hover img {
+    transform: scale(1.045);
+  }
+
+  /* 6. ICON HEADER */
+
+  header button:not(:disabled):hover {
+    color: #792f3b;
+  }
+
+  /* 7. Ô NHẬP LIỆU */
+
+  input:hover,
+  select:hover,
+  textarea:hover {
+    border-color: #a97d84;
+  }
+}
+
+/* 8. FOCUS - HỖ TRỢ BÀN PHÍM */
+
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid #792f3b;
+  outline-offset: 3px;
+}
+
+/* 9. GIẢM CHUYỂN ĐỘNG NẾU NGƯỜI DÙNG YÊU CẦU */
+
+@media (prefers-reduced-motion: reduce) {
+  :where(a, button, input, select, textarea),
+  [data-product-slide],
+  [data-product-slide] img {
+    transition: none !important;
+  }
+}

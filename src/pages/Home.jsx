@@ -35,7 +35,7 @@ const slides = [
   {
     id: 2,
     image: "/images/banner-clubs-2.jpg",
-    position: "62% 15%",
+    position: "62% 62%",
     eyebrow: "VINTAGE SPORTSWEAR / JACKETS",
     title1: "Made for",
     title2: "the streets.",
@@ -132,6 +132,50 @@ function BannerImage({ slide, active }) {
         objectPosition: slide.position,
       }}
     />
+  );
+}
+
+// ======================================
+// SCROLL REVEAL - CHỈ XUẤT HIỆN MỘT LẦN
+// Không can thiệp banner hoặc vị trí cuộn carousel.
+// ======================================
+
+function Reveal({ children, className = "", delay = 0 }) {
+  const elementRef = useRef(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const element = elementRef.current;
+    if (!element) return;
+
+    // Trình duyệt cũ: hiển thị ngay để không che nội dung.
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisible(true);
+          observer.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.08, rootMargin: "0px 0px -24px 0px" },
+    );
+
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={elementRef}
+      className={`fv-scroll-reveal ${visible ? "fv-scroll-reveal-visible" : ""} ${className}`}
+      style={{ "--fv-reveal-delay": `${delay}ms` }}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -488,13 +532,15 @@ function Home() {
       {/* ================================= */}
 
       <div className="border-b border-[#d9d0c0] bg-[#ebe5da]">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-center gap-4 px-6 py-4 text-center text-[10px] font-black uppercase tracking-[0.2em] text-[#465743] sm:justify-between lg:px-12">
-          <span>Vintage Jackets</span>
-          <span className="text-[#792f3b]">✦</span>
-          <span>Sport Tees & Polos</span>
-          <span className="text-[#792f3b]">✦</span>
-          <span>Everyday Sportswear</span>
-        </div>
+        <Reveal className="mx-auto max-w-[1440px]">
+          <div className="flex flex-wrap items-center justify-center gap-4 px-6 py-4 text-center text-[10px] font-black uppercase tracking-[0.2em] text-[#465743] sm:justify-between lg:px-12">
+            <span>Vintage Jackets</span>
+            <span className="text-[#792f3b]">✦</span>
+            <span>Sport Tees & Polos</span>
+            <span className="text-[#792f3b]">✦</span>
+            <span>Everyday Sportswear</span>
+          </div>
+        </Reveal>
       </div>
 
       {/* ================================= */}
@@ -503,7 +549,7 @@ function Home() {
 
       <section className="mx-auto max-w-[1440px] px-6 py-16 lg:px-12">
         <div className="mb-9 flex flex-col justify-between gap-6 md:flex-row md:items-end">
-          <div>
+          <Reveal>
             <p className="mb-3 text-[10px] font-black uppercase tracking-[0.3em] text-[#792f3b]">
               FOOTBALL VINTAGE / NEW DROPS
             </p>
@@ -515,30 +561,32 @@ function Home() {
             <p className="mt-4 text-sm text-[#68635c]">
               Áo khoác, áo phông và polo mang tinh thần thể thao cổ điển.
             </p>
-          </div>
+          </Reveal>
 
           {/* BỘ LỌC MỚI */}
-          <div
-            className="flex flex-wrap items-center gap-6"
-            role="group"
-            aria-label="Lọc sản phẩm"
-          >
-            {CATEGORIES.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => changeCategory(item.id)}
-                aria-pressed={category === item.id}
-                className={`border-b-2 pb-2 text-xs font-black tracking-[0.04em] transition ${
-                  category === item.id
-                    ? "border-[#792f3b] text-[#792f3b]"
-                    : "border-transparent text-[#68635c] hover:text-[#792f3b]"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          <Reveal delay={120}>
+            <div
+              className="flex flex-wrap items-center gap-6"
+              role="group"
+              aria-label="Lọc sản phẩm"
+            >
+              {CATEGORIES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => changeCategory(item.id)}
+                  aria-pressed={category === item.id}
+                  className={`border-b-2 pb-2 text-xs font-black tracking-[0.04em] transition ${
+                    category === item.id
+                      ? "border-[#792f3b] text-[#792f3b]"
+                      : "border-transparent text-[#68635c] hover:text-[#792f3b]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </Reveal>
         </div>
 
         {/* LOADING */}
@@ -604,17 +652,19 @@ function Home() {
             {/* KHUNG TRƯỢT NGANG */}
             <div
               ref={productViewportRef}
-              className="overflow-x-hidden"
+              className="overflow-hidden"
               aria-label="Sản phẩm Football Vintage"
             >
               <div className="flex items-stretch">
-                {filteredProducts.map((product) => (
+                {filteredProducts.map((product, index) => (
                   <div
                     key={product.productId}
                     data-product-slide
                     className="w-full shrink-0 px-2 sm:w-1/2 lg:w-1/4"
                   >
-                    <ProductCard product={product} />
+                    <Reveal className="h-full" delay={Math.min(index, 3) * 80}>
+                      <ProductCard product={product} />
+                    </Reveal>
                   </div>
                 ))}
               </div>
@@ -677,7 +727,7 @@ function Home() {
           </div>
         )}
 
-        <div className="mt-12 text-center">
+        <Reveal className="mt-12 text-center" delay={100}>
           <Link
             to="/products"
             className="inline-flex items-center gap-5 border border-[#792f3b] px-8 py-4 text-xs font-black uppercase tracking-[0.1em] text-[#792f3b] transition hover:bg-[#792f3b] hover:text-white"
@@ -685,7 +735,7 @@ function Home() {
             SHOP ALL PRODUCTS
             <span>→</span>
           </Link>
-        </div>
+        </Reveal>
       </section>
 
       {/* ================================= */}
@@ -693,23 +743,25 @@ function Home() {
       {/* ================================= */}
 
       <section className="border-t border-[#d9d0c0] bg-[#ebe5da] px-6 py-16 text-center">
-        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-[#792f3b]">
-          FOOTBALL × FASHION × HERITAGE
-        </p>
+        <Reveal>
+          <p className="text-[10px] font-black uppercase tracking-[0.3em] text-[#792f3b]">
+            FOOTBALL × FASHION × HERITAGE
+          </p>
 
-        <h2 className="mx-auto mt-5 max-w-[850px] font-serif text-3xl font-bold italic leading-tight sm:text-5xl">
-          Beyond the pitch.
-          <br />
-          Beyond the game.
-        </h2>
+          <h2 className="mx-auto mt-5 max-w-[850px] font-serif text-3xl font-bold italic leading-tight sm:text-5xl">
+            Beyond the pitch.
+            <br />
+            Beyond the game.
+          </h2>
 
-        <p className="mx-auto mt-6 max-w-[600px] text-sm leading-7 text-[#68635c]">
-          Những thiết kế thể thao mang cảm hứng vintage, dành cho phong cách
-          hằng ngày. Tinh thần bóng đá vẫn hiện diện, nhưng theo một cách thời
-          trang hơn.
-        </p>
+          <p className="mx-auto mt-6 max-w-[600px] text-sm leading-7 text-[#68635c]">
+            Những thiết kế thể thao mang cảm hứng vintage, dành cho phong cách
+            hằng ngày. Tinh thần bóng đá vẫn hiện diện, nhưng theo một cách thời
+            trang hơn.
+          </p>
 
-        <div className="mx-auto mt-8 h-[3px] w-16 bg-[#792f3b]" />
+          <div className="mx-auto mt-8 h-[3px] w-16 bg-[#792f3b]" />
+        </Reveal>
       </section>
 
       {/* ================================= */}
@@ -744,7 +796,29 @@ function Home() {
           animation: fv-slide-fade-up 600ms ease-out both;
         }
 
+        /* Reveal không dùng transform trên data-product-slide,
+           nên không ảnh hưởng phép tính chiều rộng carousel. */
+        .fv-scroll-reveal {
+          opacity: 0;
+          transform: translate3d(0, 18px, 0);
+          transition:
+            opacity 650ms cubic-bezier(0.22, 1, 0.36, 1),
+            transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+          transition-delay: var(--fv-reveal-delay, 0ms);
+        }
+
+        .fv-scroll-reveal-visible {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+        }
+
         @media (prefers-reduced-motion: reduce) {
+          .fv-scroll-reveal {
+            opacity: 1;
+            transform: none;
+            transition: none;
+          }
+
           .fv-fade-up {
             animation: none;
           }

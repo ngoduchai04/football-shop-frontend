@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import { createAdminProduct } from "../../services/adminProductService";
+import ProductImageFields, { checkImages, uploadProductImage, addExtraImage, deleteExtraImage } from "./ProductImageFields";
+
 
 const INITIAL_FORM = {
   productName: "",
@@ -72,6 +74,11 @@ export default function AdminAddProduct() {
   const [categoryError, setCategoryError] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [coverFile, setCoverFile] = useState(null);
+  const [extraFiles, setExtraFiles] = useState([]);
+  const [imageValidationError, setImageValidationError] = useState("");
+  const [saveStep, setSaveStep] = useState("");
+
 
   useEffect(() => {
     let active = true;
@@ -134,21 +141,50 @@ export default function AdminAddProduct() {
       return;
     }
 
+    const imageProblem = checkImages([
+      ...(coverFile ? [coverFile] : []),
+      ...extraFiles,
+    ]);
+    setImageValidationError(imageProblem);
+    if (imageProblem) return;
+
+    let productSaved = false;
     try {
       setSaving(true);
-      await createAdminProduct({
+      setSaveStep("Đang xử lý ảnh và thông tin sản phẩm...");
+      let uploadedCoverUrl = imageUrl;
+      if (coverFile) {
+        setSaveStep("Đang upload ảnh đại diện...");
+        uploadedCoverUrl = await uploadProductImage(coverFile);
+      }
+      setSaveStep("Đang tạo sản phẩm...");
+      const created = await createAdminProduct({
         productName,
         sku,
         categoryId,
         description,
         price,
-        imageUrl,
+        imageUrl: uploadedCoverUrl,
       });
+      productSaved = true;
+      // API POST /api/products trả về Product theo ProductController.java.
+      const productId = created?.productId ?? created?.data?.productId;
+      if (extraFiles.length && !productId) {
+        setError("Sản phẩm đã được tạo nhưng API không trả về productId. Vui lòng kiểm tra danh sách sản phẩm trước khi thử lại; ảnh phụ chưa được liên kết.");
+        return;
+      }
+      for (let index = 0; index < extraFiles.length; index++) {
+        setSaveStep(`Đang upload ảnh phụ ${index + 1}/${extraFiles.length}...`);
+        const uploadedUrl = await uploadProductImage(extraFiles[index]);
+        await addExtraImage(productId, uploadedUrl, index + 1);
+      }
       navigate("/admin/products", { replace: true });
     } catch (err) {
       console.error("Lỗi thêm sản phẩm:", err);
       const status = err.response?.status;
-      if (status === 400)
+      if (productSaved) {
+        setError("Sản phẩm đã được tạo nhưng một số ảnh phụ chưa lưu xong. Vui lòng vào Sửa sản phẩm để bổ sung ảnh, không bấm Thêm lần nữa.");
+      } else if (status === 400)
         setError("Dữ liệu sản phẩm không hợp lệ. Vui lòng kiểm tra lại.");
       else if (status === 409)
         setError("SKU đã tồn tại hoặc sản phẩm bị trùng.");
@@ -160,6 +196,7 @@ export default function AdminAddProduct() {
         );
     } finally {
       setSaving(false);
+      setSaveStep("");
     }
   };
 
@@ -314,25 +351,14 @@ export default function AdminAddProduct() {
                 className={`${fieldClass} resize-y`}
               />
             </div>
-            <div>
-              <label className={labelClass} htmlFor="imageUrl">
-                Đường dẫn ảnh sản phẩm
-              </label>
-              <input
-                id="imageUrl"
-                name="imageUrl"
-                type="text"
-                maxLength={1000}
-                value={form.imageUrl}
-                onChange={handleChange}
-                placeholder="/images/vintage-jacket.jpg"
-                className={fieldClass}
-              />
-              <p className="mt-2 text-xs leading-6 text-[#68635c]">
-                Dùng đường dẫn từ thư mục public/images (ví dụ
-                /images/ten-anh.jpg) hoặc URL ảnh hợp lệ.
-              </p>
-            </div>
+            <ProductImageFields
+              coverFile={coverFile}
+              onCoverFileChange={setCoverFile}
+              extraFiles={extraFiles}
+              onExtraFilesChange={setExtraFiles}
+              disabled={saving}
+              validationError={imageValidationError}
+            />
           </form>
         </section>
 
@@ -379,7 +405,7 @@ export default function AdminAddProduct() {
               }
               className="w-full bg-[#792f3b] px-5 py-4 text-sm font-bold text-white transition hover:bg-[#5c202b] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {saving ? "Đang lưu sản phẩm..." : "Thêm sản phẩm →"}
+              {saving ? (saveStep || "Đang lưu sản phẩm...") : "Thêm sản phẩm →"}
             </button>
             <Link
               to="/admin/products"

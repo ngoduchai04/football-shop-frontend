@@ -20,16 +20,47 @@ const formatPrice = (price) => {
 };
 
 // ======================================
+// CHUYỂN URL ẢNH UPLOAD QUA VITE PROXY
+// ======================================
+// Ảnh upload trước đây có thể được lưu trong SQL dưới dạng:
+// http://localhost:8080/api/uploads/images/ten-file.jpg
+// Trên iPhone, localhost là điện thoại nên không thể lấy ảnh.
+// Dùng đường dẫn /api/... để Vite chuyển tiếp tới Spring Boot.
+// Các URL ảnh từ bên ngoài và /images/... vẫn được giữ nguyên.
+
+function resolveImageUrl(value) {
+  if (typeof value !== "string") return "";
+
+  const original = value.trim();
+  if (!original) return "";
+
+  try {
+    const parsed = new URL(original);
+    const isLocalBackend =
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") &&
+      parsed.port === "8080";
+    const isUploadedImage = parsed.pathname.startsWith("/api/uploads/images/");
+
+    if (isLocalBackend && isUploadedImage) {
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+  } catch {
+    // URL tương đối như /images/ao.jpg hoặc /api/uploads/images/...:
+    // giữ nguyên để trình duyệt tự tải từ cùng origin.
+  }
+
+  return original;
+}
+
+// ======================================
 // PRODUCT CARD - FOOTBALL VINTAGE
 // ======================================
 
 function ProductCard({ product }) {
   const [failedImageUrl, setFailedImageUrl] = useState("");
 
-  const imageUrl = product.imageUrl?.trim() || "";
-
+  const imageUrl = resolveImageUrl(product.imageUrl);
   const hasImage = Boolean(imageUrl) && failedImageUrl !== imageUrl;
-
   const productPath = `/products/${product.productId}`;
 
   return (

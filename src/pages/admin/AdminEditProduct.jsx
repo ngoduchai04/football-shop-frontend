@@ -5,6 +5,12 @@ import {
   getAdminProductById,
   updateAdminProduct,
 } from "../../services/adminProductService";
+import ProductImageFields, {
+  checkImages,
+  uploadProductImage,
+  addExtraImage,
+  deleteExtraImage,
+} from "./ProductImageFields";
 
 const EMPTY_FORM = {
   productName: "",
@@ -71,6 +77,13 @@ export default function AdminEditProduct() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [coverFile, setCoverFile] = useState(null);
+  const [extraFiles, setExtraFiles] = useState([]);
+  const [imageValidationError, setImageValidationError] = useState("");
+  const [saveStep, setSaveStep] = useState("");
+  const [saveAttempted, setSaveAttempted] = useState(false);
+  const [existingImages, setExistingImages] = useState([]);
+  const [removedIds, setRemovedIds] = useState([]);
 
   useEffect(() => {
     let active = true;
@@ -78,9 +91,10 @@ export default function AdminEditProduct() {
       try {
         setLoading(true);
         setError("");
-        const [product, categoryResponse] = await Promise.all([
+        const [product, categoryResponse, imageResponse] = await Promise.all([
           getAdminProductById(id),
           api.get("/api/categories"),
+          api.get(`/api/products/${id}/images`),
         ]);
         const categoryList = categoryResponse.data;
         if (!product || !Array.isArray(categoryList))
@@ -92,6 +106,10 @@ export default function AdminEditProduct() {
           product.categoryId ?? matchingCategory?.categoryId ?? "";
         if (!active) return;
         setCategories(categoryList);
+        setExistingImages(
+          Array.isArray(imageResponse.data) ? imageResponse.data : [],
+        );
+        setRemovedIds([]);
         setForm({
           productName: product.productName ?? "",
           sku: product.sku ?? "",
@@ -127,7 +145,9 @@ export default function AdminEditProduct() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (saving || loading) return;
+    setSaveAttempted(true);
     setError("");
+    setSaveStep("Đang kiểm tra dữ liệu...");
     const productName = form.productName.trim();
     const sku = form.sku.trim();
     const description = form.description.trim();
@@ -136,11 +156,15 @@ export default function AdminEditProduct() {
     const price = Number(form.price);
 
     if (!productName || !sku || !form.categoryId || !form.price) {
-      setError("Vui lòng nhập đầy đủ thông tin bắt buộc.");
+      setError(
+        "Vui lòng nhập tên sản phẩm, SKU, danh mục và giá bán trước khi lưu.",
+      );
+      setSaveStep("");
       return;
     }
     if (!Number.isSafeInteger(price) || price <= 0) {
       setError("Giá bán phải là số nguyên dương (VNĐ).");
+      setSaveStep("");
       return;
     }
     if (
@@ -149,35 +173,79 @@ export default function AdminEditProduct() {
       !categories.some((category) => Number(category.categoryId) === categoryId)
     ) {
       setError("Vui lòng chọn danh mục hợp lệ.");
+      setSaveStep("");
       return;
     }
 
+    const imageProblem = checkImages([
+      ...(coverFile ? [coverFile] : []),
+      ...extraFiles,
+    ]);
+    setImageValidationError(imageProblem);
+    if (imageProblem) {
+      setError(imageProblem);
+      setSaveStep("");
+      return;
+    }
+
+    let productSaved = false;
     try {
       setSaving(true);
+      setSaveStep("Đang xử lý ảnh và thông tin sản phẩm...");
+      let uploadedCoverUrl = imageUrl;
+      if (coverFile) {
+        setSaveStep("Đang upload ảnh đại diện...");
+        uploadedCoverUrl = await uploadProductImage(coverFile);
+      }
+      setSaveStep("Đang cập nhật sản phẩm...");
       await updateAdminProduct(id, {
         productName,
         sku,
         categoryId,
         description,
         price,
-        imageUrl,
+        imageUrl: uploadedCoverUrl,
       });
+      productSaved = true;
+      for (let index = 0; index < extraFiles.length; index++) {
+        setSaveStep(`Đang upload ảnh phụ ${index + 1}/${extraFiles.length}...`);
+        const uploadedUrl = await uploadProductImage(extraFiles[index]);
+        await addExtraImage(id, uploadedUrl, existingImages.length + index + 1);
+      }
+      for (const imageId of removedIds) {
+        setSaveStep("Đang xóa ảnh phụ đã chọn...");
+        await deleteExtraImage(id, imageId);
+      }
       navigate("/admin/products", { replace: true });
     } catch (err) {
       console.error("Lỗi cập nhật sản phẩm:", err);
       const status = err.response?.status;
-      if (status === 400) setError("Dữ liệu cập nhật không hợp lệ.");
+      const endpointNote = status
+        ? ` (HTTP ${status})`
+        : " (không nhận được phản hồi từ server)";
+      if (productSaved) {
+        setError(
+          `Thông tin sản phẩm đã cập nhật nhưng một phần thao tác ảnh phụ chưa hoàn tất${endpointNote}. Hãy tải lại trang để kiểm tra trước khi lưu tiếp.`,
+        );
+      } else if (status === 400)
+        setError(
+          "Dữ liệu cập nhật không hợp lệ (HTTP 400). Kiểm tra mục Network để xác định API lỗi.",
+        );
       else if (status === 409)
-        setError("SKU đã tồn tại hoặc trùng với sản phẩm khác.");
-      else if (status === 404) setError("Sản phẩm không còn tồn tại.");
+        setError("SKU đã tồn tại hoặc trùng với sản phẩm khác (HTTP 409).");
+      else if (status === 404)
+        setError(
+          "Sản phẩm không còn tồn tại hoặc API chưa được cấu hình (HTTP 404).",
+        );
       else if (status === 401 || status === 403)
-        setError("Bạn không có quyền chỉnh sửa sản phẩm.");
+        setError("Bạn không có quyền chỉnh sửa sản phẩm (HTTP 401/403).");
       else
         setError(
-          "Chưa xác định được kết quả cập nhật. Hãy kiểm tra sản phẩm trước khi thử lại.",
+          `Chưa xác định được kết quả cập nhật${endpointNote}. Hãy kiểm tra Network và sản phẩm trước khi thử lại.`,
         );
     } finally {
       setSaving(false);
+      setSaveStep("");
     }
   };
 
@@ -231,6 +299,7 @@ export default function AdminEditProduct() {
           </div>
           <form
             id="edit-product-form"
+            noValidate
             onSubmit={handleSubmit}
             className="space-y-6"
           >
@@ -324,24 +393,17 @@ export default function AdminEditProduct() {
                 className={`${fieldClass} resize-y`}
               />
             </div>
-            <div>
-              <label htmlFor="imageUrl" className={labelClass}>
-                Đường dẫn ảnh sản phẩm
-              </label>
-              <input
-                id="imageUrl"
-                name="imageUrl"
-                type="text"
-                maxLength={1000}
-                value={form.imageUrl}
-                onChange={handleChange}
-                placeholder="/images/vintage-jacket.jpg"
-                className={fieldClass}
-              />
-              <p className="mt-2 text-xs leading-6 text-[#68635c]">
-                Đường dẫn ảnh trong public/images hoặc URL ảnh hợp lệ.
-              </p>
-            </div>
+            <ProductImageFields
+              coverFile={coverFile}
+              onCoverFileChange={setCoverFile}
+              extraFiles={extraFiles}
+              onExtraFilesChange={setExtraFiles}
+              disabled={saving}
+              validationError={imageValidationError}
+              existingImages={existingImages}
+              removedIds={removedIds}
+              onRemovedIdsChange={setRemovedIds}
+            />
           </form>
         </section>
         <aside className="space-y-6">
@@ -376,13 +438,37 @@ export default function AdminEditProduct() {
               Thông tin sản phẩm được cập nhật qua Spring Boot. Tồn kho chỉ thay
               đổi trong trang quản lý size.
             </p>
+            {(error || imageValidationError) && (
+              <div
+                role="alert"
+                aria-live="assertive"
+                className="mb-4 border-l-4 border-[#792f3b] bg-[#f1e4e3] p-4 text-sm leading-6 text-[#792f3b]"
+              >
+                {error || imageValidationError}
+              </div>
+            )}
+            {saveAttempted && !error && !saving && (
+              <p className="mb-3 text-xs text-[#68635c]" role="status">
+                Sẵn sàng lưu. Nếu dữ liệu hợp lệ, nút bên dưới sẽ gửi yêu cầu
+                lên Backend.
+              </p>
+            )}
+            {saving && (
+              <p
+                className="mb-3 text-xs font-semibold text-[#465743]"
+                role="status"
+                aria-live="polite"
+              >
+                {saveStep || "Đang xử lý..."}
+              </p>
+            )}
             <button
               type="submit"
               form="edit-product-form"
-              disabled={saving || categories.length === 0}
+              disabled={saving || loading}
               className="w-full bg-[#792f3b] px-5 py-4 text-sm font-bold text-white transition hover:bg-[#5c202b] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {saving ? "Đang lưu..." : "Lưu thay đổi →"}
+              {saving ? saveStep || "Đang lưu..." : "Lưu thay đổi →"}
             </button>
             <Link
               to={`/admin/products/${id}/variants`}

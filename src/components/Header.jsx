@@ -1,10 +1,5 @@
-
 import { useEffect, useRef, useState } from "react";
-import {
-  Link,
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import api from "../services/api";
 
@@ -44,18 +39,14 @@ const navItems = [
 // ======================================
 
 function getAccount() {
-  const token = sessionStorage.getItem(
-    "footballshop_token"
-  );
+  const token = sessionStorage.getItem("footballshop_token");
 
   if (!token) return null;
 
   let saved = {};
 
   try {
-    saved = JSON.parse(
-      sessionStorage.getItem("footballshop_user") || "{}"
-    );
+    saved = JSON.parse(sessionStorage.getItem("footballshop_user") || "{}");
   } catch {
     saved = {};
   }
@@ -65,27 +56,21 @@ function getAccount() {
   try {
     const payload = token.split(".")[1];
 
-    const base64 = payload
-      .replace(/-/g, "+")
-      .replace(/_/g, "/");
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
 
     const bytes = atob(base64);
 
     const json = decodeURIComponent(
-      Array.from(bytes, (character) =>
-        "%" +
-        character.charCodeAt(0)
-          .toString(16)
-          .padStart(2, "0")
-      ).join("")
+      Array.from(
+        bytes,
+        (character) =>
+          "%" + character.charCodeAt(0).toString(16).padStart(2, "0"),
+      ).join(""),
     );
 
     claims = JSON.parse(json);
 
-    if (
-      claims.exp &&
-      claims.exp * 1000 <= Date.now()
-    ) {
+    if (claims.exp && claims.exp * 1000 <= Date.now()) {
       return null;
     }
   } catch {
@@ -93,17 +78,9 @@ function getAccount() {
   }
 
   return {
-    fullName:
-      saved.fullName ||
-      claims.fullName ||
-      claims.name ||
-      "",
+    fullName: saved.fullName || claims.fullName || claims.name || "",
 
-    email:
-      saved.email ||
-      claims.email ||
-      claims.sub ||
-      "",
+    email: saved.email || claims.email || claims.sub || "",
   };
 }
 
@@ -118,8 +95,49 @@ function Header() {
   const [account, setAccount] = useState(getAccount);
   const [isAdmin, setIsAdmin] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [cartPulse, setCartPulse] = useState(false);
+  const cartPulseTimerRef = useRef(null);
+
+  useEffect(() => {
+    const handleCartUpdated = () => {
+      setCartPulse(true);
+      if (cartPulseTimerRef.current)
+        window.clearTimeout(cartPulseTimerRef.current);
+      cartPulseTimerRef.current = window.setTimeout(
+        () => setCartPulse(false),
+        1000,
+      );
+    };
+
+    window.addEventListener("footballshop-cart-updated", handleCartUpdated);
+    return () => {
+      window.removeEventListener(
+        "footballshop-cart-updated",
+        handleCartUpdated,
+      );
+      if (cartPulseTimerRef.current)
+        window.clearTimeout(cartPulseTimerRef.current);
+    };
+  }, []);
 
   const menuRef = useRef(null);
+
+  // Đóng danh mục điện thoại khi chuyển trang hoặc nhấn Escape.
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setMobileMenuOpen(false);
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // ======================================
   // XÁC ĐỊNH MENU ĐANG ĐƯỢC CHỌN
@@ -130,9 +148,7 @@ function Header() {
       return false;
     }
 
-    const params = new URLSearchParams(
-      location.search
-    );
+    const params = new URLSearchParams(location.search);
 
     const category = params.get("category");
     const sort = params.get("sort");
@@ -159,9 +175,7 @@ function Header() {
     const syncAccount = async () => {
       const version = ++requestVersion;
 
-      const currentToken = sessionStorage.getItem(
-        "footballshop_token"
-      );
+      const currentToken = sessionStorage.getItem("footballshop_token");
 
       const currentAccount = getAccount();
 
@@ -182,9 +196,7 @@ function Header() {
         if (
           mounted &&
           version === requestVersion &&
-          sessionStorage.getItem(
-            "footballshop_token"
-          ) === currentToken
+          sessionStorage.getItem("footballshop_token") === currentToken
         ) {
           setIsAdmin(true);
         }
@@ -196,52 +208,31 @@ function Header() {
     };
 
     const closeMenuOutside = (event) => {
-      if (
-        menuRef.current &&
-        !menuRef.current.contains(event.target)
-      ) {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
         setMenuOpen(false);
       }
     };
 
     syncAccount();
 
-    window.addEventListener(
-      "footballshop-auth-change",
-      syncAccount
-    );
+    window.addEventListener("footballshop-auth-change", syncAccount);
 
     window.addEventListener("focus", syncAccount);
     window.addEventListener("storage", syncAccount);
 
-    document.addEventListener(
-      "mousedown",
-      closeMenuOutside
-    );
+    document.addEventListener("mousedown", closeMenuOutside);
 
     return () => {
       mounted = false;
       requestVersion += 1;
 
-      window.removeEventListener(
-        "footballshop-auth-change",
-        syncAccount
-      );
+      window.removeEventListener("footballshop-auth-change", syncAccount);
 
-      window.removeEventListener(
-        "focus",
-        syncAccount
-      );
+      window.removeEventListener("focus", syncAccount);
 
-      window.removeEventListener(
-        "storage",
-        syncAccount
-      );
+      window.removeEventListener("storage", syncAccount);
 
-      document.removeEventListener(
-        "mousedown",
-        closeMenuOutside
-      );
+      document.removeEventListener("mousedown", closeMenuOutside);
     };
   }, []);
 
@@ -250,21 +241,16 @@ function Header() {
   // ======================================
 
   const handleLogout = () => {
-    sessionStorage.removeItem(
-      "footballshop_token"
-    );
+    sessionStorage.removeItem("footballshop_token");
 
-    sessionStorage.removeItem(
-      "footballshop_user"
-    );
+    sessionStorage.removeItem("footballshop_user");
 
     setAccount(null);
     setIsAdmin(false);
     setMenuOpen(false);
+    setMobileMenuOpen(false);
 
-    window.dispatchEvent(
-      new Event("footballshop-auth-change")
-    );
+    window.dispatchEvent(new Event("footballshop-auth-change"));
 
     navigate("/login", {
       replace: true,
@@ -281,7 +267,6 @@ function Header() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-[#d9d0c0] bg-[#f7f4ed] text-[#1c1b19]">
-
       {/* SỌC MÀU HERITAGE */}
       <div className="flex h-[4px] w-full">
         <div className="w-1/3 bg-[#792f3b]" />
@@ -290,7 +275,6 @@ function Header() {
       </div>
 
       <div className="mx-auto flex min-h-[82px] max-w-[1440px] items-center justify-between gap-5 px-5 lg:px-12">
-
         {/* LOGO FV */}
         <Link
           to="/"
@@ -346,7 +330,51 @@ function Header() {
         </nav>
 
         {/* ICONS */}
-        <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-4">
+          {/* MOBILE: mở menu danh mục; desktop vẫn dùng thanh điều hướng cũ */}
+          <button
+            type="button"
+            className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors duration-200 lg:hidden ${
+              mobileMenuOpen
+                ? "border-[#792f3b] bg-[#792f3b] text-white"
+                : "border-[#d9d0c0] text-[#1c1b19] hover:border-[#792f3b] hover:text-[#792f3b]"
+            }`}
+            aria-label={mobileMenuOpen ? "Đóng danh mục" : "Mở danh mục"}
+            aria-controls="fv-mobile-navigation"
+            aria-expanded={mobileMenuOpen}
+            onClick={() => {
+              setMobileMenuOpen((previous) => !previous);
+              setMenuOpen(false);
+            }}
+          >
+            {mobileMenuOpen ? (
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M5 5 19 19M19 5 5 19" />
+              </svg>
+            ) : (
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            )}
+          </button>
 
           {/* TÌM KIẾM */}
           <Link
@@ -414,26 +442,21 @@ function Header() {
 
             {menuOpen && (
               <div className="absolute right-0 top-full w-[300px] max-w-[calc(100vw-24px)] pt-3">
-
                 <div className="overflow-hidden rounded-lg border border-[#d9d0c0] bg-[#f7f4ed] shadow-[0_18px_55px_rgba(0,0,0,0.2)]">
-
                   {account ? (
                     <>
                       {/* THÔNG TIN NGƯỜI DÙNG */}
                       <div className="border-b border-[#d9d0c0] p-5">
-
                         <p className="mb-3 text-[10px] font-black uppercase tracking-[0.22em] text-[#792f3b]">
                           My Account
                         </p>
 
                         <p className="font-bold">
-                          {account.fullName ||
-                            "Tài khoản Football Vintage"}
+                          {account.fullName || "Tài khoản Football Vintage"}
                         </p>
 
                         <p className="mt-2 break-all text-xs text-[#68635c]">
-                          {account.email ||
-                            "Chưa có thông tin email"}
+                          {account.email || "Chưa có thông tin email"}
                         </p>
 
                         {isAdmin && (
@@ -445,7 +468,6 @@ function Header() {
 
                       {/* ĐIỀU HƯỚNG TÀI KHOẢN */}
                       <div className="p-2 text-sm">
-
                         <Link
                           to="/orders"
                           onClick={closeMenu}
@@ -471,19 +493,16 @@ function Header() {
                         >
                           Đăng xuất
                         </button>
-
                       </div>
                     </>
                   ) : (
                     <div className="space-y-4 p-5">
-
                       <p className="text-sm font-bold">
                         Chào mừng đến Football Vintage
                       </p>
 
                       <p className="text-xs leading-6 text-[#68635c]">
-                        Đăng nhập để mua sắm và theo dõi
-                        các đơn hàng của bạn.
+                        Đăng nhập để mua sắm và theo dõi các đơn hàng của bạn.
                       </p>
 
                       <Link
@@ -503,7 +522,6 @@ function Header() {
                       </Link>
                     </div>
                   )}
-
                 </div>
               </div>
             )}
@@ -512,7 +530,7 @@ function Header() {
           {/* GIỎ HÀNG */}
           <Link
             to="/cart"
-            className="flex h-10 w-10 items-center justify-center transition hover:text-[#792f3b]"
+            className={`relative flex h-10 w-10 items-center justify-center transition-all duration-300 hover:text-[#792f3b] ${cartPulse ? "scale-110 text-[#792f3b]" : ""} motion-reduce:transform-none`}
             aria-label="Giỏ hàng"
             title="Giỏ hàng"
           >
@@ -531,36 +549,57 @@ function Header() {
               <circle cx="20" cy="21" r="1" />
               <path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6" />
             </svg>
+            {cartPulse && (
+              <span
+                aria-hidden="true"
+                className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#465743]"
+              />
+            )}
           </Link>
-
         </div>
       </div>
 
-      {/* MENU DANH MỤC TRÊN ĐIỆN THOẠI */}
-      <nav
-        className="flex gap-5 overflow-x-auto border-t border-[#d9d0c0] px-5 py-3 lg:hidden"
-        aria-label="Danh mục trên điện thoại"
+      {/* MOBILE: menu dọc thay thanh cuộn ngang */}
+      <div
+        id="fv-mobile-navigation"
+        className={`overflow-hidden border-[#d9d0c0] bg-[#f7f4ed] transition-[max-height,opacity] duration-300 ease-out motion-reduce:transition-none lg:hidden ${
+          mobileMenuOpen
+            ? "max-h-[350px] border-t opacity-100"
+            : "max-h-0 border-t-0 opacity-0"
+        }`}
+        // Khi đóng, tab bàn phím không đi vào những liên kết bị ẩn.
+        inert={!mobileMenuOpen}
       >
-        {navItems.map((item) => {
-          const active = isNavActive(item);
-
-          return (
-            <Link
-              key={item.name}
-              to={item.path}
-              aria-current={active ? "page" : undefined}
-              className={`shrink-0 whitespace-nowrap text-[11px] font-bold tracking-[0.05em] ${
-                active
-                  ? "text-[#792f3b]"
-                  : "text-[#68635c]"
-              }`}
-            >
-              {item.name}
-            </Link>
-          );
-        })}
-      </nav>
-
+        <nav
+          className="mx-auto flex max-w-[1440px] flex-col px-5 py-3"
+          aria-label="Danh mục trên điện thoại"
+        >
+          {navItems.map((item, index) => {
+            const active = isNavActive(item);
+            return (
+              <Link
+                key={item.name}
+                to={item.path}
+                onClick={() => setMobileMenuOpen(false)}
+                aria-current={active ? "page" : undefined}
+                className={`flex items-center justify-between border-b border-[#e4ded4] px-3 py-3.5 text-xs font-black uppercase tracking-[0.09em] transition-colors last:border-b-0 ${
+                  active
+                    ? "bg-[#ebe5da] text-[#792f3b]"
+                    : "text-[#1c1b19] hover:bg-[#ebe5da] hover:text-[#792f3b]"
+                }`}
+                style={{
+                  transitionDelay: mobileMenuOpen ? `${index * 35}ms` : "0ms",
+                }}
+              >
+                {item.name}
+                <span aria-hidden="true" className="text-[#792f3b]">
+                  →
+                </span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
     </header>
   );
 }
