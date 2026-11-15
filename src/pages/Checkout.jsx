@@ -1,13 +1,11 @@
-
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { getCart } from "../services/cartService";
 import { createOrder } from "../services/orderService";
-import {
-  isAuthenticated,
-  logoutUser,
-} from "../services/authService";
+import { isAuthenticated, logoutUser } from "../services/authService";
+
+import { resolveImageUrl } from "../utils/resolveImageUrl";
 
 // ======================================
 // ĐỊNH DẠNG GIÁ TIỀN
@@ -30,9 +28,8 @@ const formatPrice = (price) => {
 function CheckoutProductImage({ item }) {
   const [failedUrl, setFailedUrl] = useState("");
 
-  const imageUrl = String(item.imageUrl || "").trim();
-  const hasImage =
-    Boolean(imageUrl) && failedUrl !== imageUrl;
+  const imageUrl = resolveImageUrl(item.imageUrl);
+  const hasImage = Boolean(imageUrl) && failedUrl !== imageUrl;
 
   return (
     <div className="flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden bg-[#ede8df]">
@@ -76,8 +73,7 @@ function Checkout() {
   const [submitting, setSubmitting] = useState(false);
 
   const [error, setError] = useState("");
-  const [successOrderId, setSuccessOrderId] =
-    useState(null);
+  const [successOrderId, setSuccessOrderId] = useState(null);
 
   const [form, setForm] = useState({
     recipientName: "",
@@ -96,9 +92,7 @@ function Checkout() {
   const handleUnauthorized = () => {
     logoutUser();
 
-    window.dispatchEvent(
-      new Event("footballshop-auth-change")
-    );
+    window.dispatchEvent(new Event("footballshop-auth-change"));
 
     navigate("/login", {
       replace: true,
@@ -150,7 +144,7 @@ function Checkout() {
         }
 
         setError(
-          "Không thể tải giỏ hàng. Vui lòng quay lại giỏ hàng và thử lại."
+          "Không thể tải giỏ hàng. Vui lòng quay lại giỏ hàng và thử lại.",
         );
       } finally {
         if (active) {
@@ -186,10 +180,7 @@ function Checkout() {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    if (
-      submittingRef.current ||
-      successOrderId !== null
-    ) {
+    if (submittingRef.current || successOrderId !== null) {
       return;
     }
 
@@ -201,9 +192,7 @@ function Checkout() {
     const note = form.note.trim();
 
     if (!recipientName || !phone || !shippingAddress) {
-      setError(
-        "Vui lòng nhập đầy đủ thông tin nhận hàng."
-      );
+      setError("Vui lòng nhập đầy đủ thông tin nhận hàng.");
       return;
     }
 
@@ -213,9 +202,7 @@ function Checkout() {
     }
 
     if (!cart?.items?.length) {
-      setError(
-        "Giỏ hàng đang trống, không thể đặt hàng."
-      );
+      setError("Giỏ hàng đang trống, không thể đặt hàng.");
       return;
     }
 
@@ -235,9 +222,7 @@ function Checkout() {
       const result = await createOrder(orderData);
 
       if (result?.orderId == null) {
-        throw new Error(
-          "Không tìm thấy mã đơn trong phản hồi."
-        );
+        throw new Error("Không tìm thấy mã đơn trong phản hồi.");
       }
 
       setSuccessOrderId(result.orderId);
@@ -256,22 +241,17 @@ function Checkout() {
 
       if (status === 400 || status === 409) {
         setError(
-          "Không thể đặt hàng. Giỏ hàng hoặc tồn kho có thể đã thay đổi. Vui lòng kiểm tra lại."
+          "Không thể đặt hàng. Giỏ hàng hoặc tồn kho có thể đã thay đổi. Vui lòng kiểm tra lại.",
         );
       } else if (status === 404) {
+        setError("Có sản phẩm trong giỏ không còn tồn tại.");
+      } else if (err.message === "Không tìm thấy mã đơn trong phản hồi.") {
         setError(
-          "Có sản phẩm trong giỏ không còn tồn tại."
-        );
-      } else if (
-        err.message ===
-        "Không tìm thấy mã đơn trong phản hồi."
-      ) {
-        setError(
-          "Backend đã phản hồi nhưng thiếu mã đơn. Hãy kiểm tra lịch sử đơn hàng trước khi thử lại để tránh đặt trùng."
+          "Backend đã phản hồi nhưng thiếu mã đơn. Hãy kiểm tra lịch sử đơn hàng trước khi thử lại để tránh đặt trùng.",
         );
       } else {
         setError(
-          "Chưa xác định được kết quả đặt hàng. Hãy kiểm tra lịch sử đơn hàng trước khi thử lại để tránh tạo đơn trùng."
+          "Chưa xác định được kết quả đặt hàng. Hãy kiểm tra lịch sử đơn hàng trước khi thử lại để tránh tạo đơn trùng.",
         );
       }
     } finally {
@@ -307,7 +287,6 @@ function Checkout() {
   if (successOrderId !== null) {
     return (
       <div className="flex min-h-[75vh] flex-col items-center justify-center bg-[#f7f4ed] px-6 py-16 text-center text-[#1c1b19]">
-
         <div className="mb-8 flex h-24 w-24 items-center justify-center rounded-full border-2 border-[#465743] bg-[#e8ede4]">
           <svg
             width="46"
@@ -331,15 +310,12 @@ function Checkout() {
         <h1 className="font-serif text-4xl font-bold leading-tight sm:text-6xl">
           Thank you for
           <br />
-          <span className="italic text-[#792f3b]">
-            your order.
-          </span>
+          <span className="italic text-[#792f3b]">your order.</span>
         </h1>
 
         <p className="mt-7 max-w-lg text-sm leading-8 text-[#68635c]">
-          Football Vintage đã tiếp nhận đơn hàng của bạn.
-          Đơn hàng sẽ được xử lý theo phương thức
-          thanh toán khi nhận hàng (COD).
+          Football Vintage đã tiếp nhận đơn hàng của bạn. Đơn hàng sẽ được xử lý
+          theo phương thức thanh toán khi nhận hàng (COD).
         </p>
 
         <div className="mt-8 border border-[#d9d0c0] bg-[#fffdf9] px-9 py-6">
@@ -375,17 +351,11 @@ function Checkout() {
   // 7. DỮ LIỆU GIỎ HÀNG
   // ======================================
 
-  const items = Array.isArray(cart?.items)
-    ? cart.items
-    : [];
+  const items = Array.isArray(cart?.items) ? cart.items : [];
 
-  const totalQuantity = Number(
-    cart?.totalQuantity || 0
-  );
+  const totalQuantity = Number(cart?.totalQuantity || 0);
 
-  const totalAmount = Number(
-    cart?.totalAmount || 0
-  );
+  const totalAmount = Number(cart?.totalAmount || 0);
 
   const hasItems = items.length > 0;
 
@@ -395,7 +365,6 @@ function Checkout() {
 
   return (
     <div className="min-h-screen bg-[#f7f4ed] text-[#1c1b19]">
-
       {/* THANH NHẬN DIỆN */}
       <div className="border-b border-[#d9d0c0] bg-[#ebe5da]">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-6 py-4 lg:px-12">
@@ -410,33 +379,24 @@ function Checkout() {
       </div>
 
       <div className="mx-auto max-w-[1440px] px-6 py-10 lg:px-12 lg:py-14">
-
         {/* BREADCRUMB */}
         <nav
           aria-label="Đường dẫn thanh toán"
           className="mb-10 flex flex-wrap items-center gap-3 text-xs text-[#857d73]"
         >
-          <Link
-            to="/"
-            className="transition hover:text-[#792f3b]"
-          >
+          <Link to="/" className="transition hover:text-[#792f3b]">
             Trang chủ
           </Link>
 
           <span>/</span>
 
-          <Link
-            to="/cart"
-            className="transition hover:text-[#792f3b]"
-          >
+          <Link to="/cart" className="transition hover:text-[#792f3b]">
             Giỏ hàng
           </Link>
 
           <span>/</span>
 
-          <span className="font-semibold text-[#1c1b19]">
-            Checkout
-          </span>
+          <span className="font-semibold text-[#1c1b19]">Checkout</span>
         </nav>
 
         {/* PAGE HEADER */}
@@ -446,15 +406,12 @@ function Checkout() {
           </p>
 
           <h1 className="font-serif text-5xl font-bold tracking-tight sm:text-6xl">
-            Complete your{" "}
-            <span className="italic text-[#792f3b]">
-              order.
-            </span>
+            Complete your <span className="italic text-[#792f3b]">order.</span>
           </h1>
 
           <p className="mt-5 max-w-xl text-sm leading-8 text-[#68635c]">
-            Hoàn tất thông tin nhận hàng và xác nhận
-            đơn mua sắm tại Football Vintage.
+            Hoàn tất thông tin nhận hàng và xác nhận đơn mua sắm tại Football
+            Vintage.
           </p>
         </div>
 
@@ -487,9 +444,8 @@ function Checkout() {
             </h2>
 
             <p className="mx-auto mt-5 max-w-md text-sm leading-8 text-[#68635c]">
-              Hiện chưa có sản phẩm trong giỏ hàng.
-              Hãy khám phá bộ sưu tập áo khoác,
-              áo phông và polo của Football Vintage.
+              Hiện chưa có sản phẩm trong giỏ hàng. Hãy khám phá bộ sưu tập áo
+              khoác, áo phông và polo của Football Vintage.
             </p>
 
             <Link
@@ -501,22 +457,17 @@ function Checkout() {
           </div>
         ) : (
           <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_400px]">
-
             {/* =========================== */}
             {/* THÔNG TIN GIAO HÀNG */}
             {/* =========================== */}
 
             <section className="border border-[#d9d0c0] bg-[#fffdf9] p-6 sm:p-9">
-
               <p className="mb-3 text-[10px] font-black uppercase tracking-[0.2em] text-[#792f3b]">
                 STEP 01 / DELIVERY
               </p>
 
               <h2 className="mb-8 font-serif text-3xl font-bold">
-                Shipping{" "}
-                <span className="italic text-[#792f3b]">
-                  Details.
-                </span>
+                Shipping <span className="italic text-[#792f3b]">Details.</span>
               </h2>
 
               <form
@@ -524,7 +475,6 @@ function Checkout() {
                 onSubmit={handleSubmit}
                 className="space-y-7"
               >
-
                 {/* HỌ TÊN */}
                 <div>
                   <label
@@ -621,7 +571,6 @@ function Checkout() {
 
                 {/* PHƯƠNG THỨC THANH TOÁN */}
                 <div className="border-t border-[#d9d0c0] pt-8">
-
                   <p className="mb-3 text-[10px] font-black uppercase tracking-[0.2em] text-[#792f3b]">
                     STEP 02 / PAYMENT
                   </p>
@@ -631,7 +580,6 @@ function Checkout() {
                   </h3>
 
                   <div className="flex items-start gap-4 border border-[#792f3b] bg-[#792f3b]/5 p-5">
-
                     <input
                       type="radio"
                       checked
@@ -647,14 +595,11 @@ function Checkout() {
                       </p>
 
                       <p className="mt-2 text-xs leading-6 text-[#68635c]">
-                        Thanh toán trực tiếp khi nhận
-                        được đơn hàng của bạn.
+                        Thanh toán trực tiếp khi nhận được đơn hàng của bạn.
                       </p>
                     </div>
                   </div>
-
                 </div>
-
               </form>
             </section>
 
@@ -663,23 +608,17 @@ function Checkout() {
             {/* =========================== */}
 
             <aside aria-label="Tóm tắt đơn hàng">
-
               <div className="sticky top-28 border border-[#d9d0c0] bg-[#fffdf9] p-6 sm:p-7">
-
                 <p className="mb-3 text-[10px] font-black uppercase tracking-[0.2em] text-[#792f3b]">
                   STEP 03 / REVIEW
                 </p>
 
                 <h2 className="font-serif text-3xl font-bold">
-                  Order{" "}
-                  <span className="italic text-[#792f3b]">
-                    Summary.
-                  </span>
+                  Order <span className="italic text-[#792f3b]">Summary.</span>
                 </h2>
 
                 {/* DANH SÁCH SẢN PHẨM */}
                 <div className="mt-7 space-y-5 border-t border-[#d9d0c0] pt-6">
-
                   {items.map((item) => (
                     <div
                       key={item.cartItemId}
@@ -694,7 +633,6 @@ function Checkout() {
                       </Link>
 
                       <div className="min-w-0 flex-1">
-
                         <Link
                           to={`/products/${item.productId}`}
                           className="font-serif text-sm font-bold leading-6 text-[#1c1b19] transition hover:text-[#792f3b]"
@@ -709,51 +647,35 @@ function Checkout() {
                         <p className="mt-3 text-sm font-black text-[#792f3b]">
                           {formatPrice(item.subtotal)}
                         </p>
-
                       </div>
                     </div>
                   ))}
-
                 </div>
 
                 {/* TỔNG TIỀN */}
                 <div className="mt-7 space-y-5 text-sm">
-
                   <div className="flex justify-between gap-3">
-                    <span className="text-[#68635c]">
-                      Số lượng sản phẩm
-                    </span>
-                    <span className="font-bold">
-                      {totalQuantity}
-                    </span>
+                    <span className="text-[#68635c]">Số lượng sản phẩm</span>
+                    <span className="font-bold">{totalQuantity}</span>
                   </div>
 
                   <div className="flex justify-between gap-3">
-                    <span className="text-[#68635c]">
-                      Tạm tính
-                    </span>
+                    <span className="text-[#68635c]">Tạm tính</span>
                     <span className="font-bold">
                       {formatPrice(totalAmount)}
                     </span>
                   </div>
 
                   <div className="flex justify-between gap-3">
-                    <span className="text-[#68635c]">
-                      Phí vận chuyển
-                    </span>
-                    <span className="text-xs text-[#857d73]">
-                      Chưa tính
-                    </span>
+                    <span className="text-[#68635c]">Phí vận chuyển</span>
+                    <span className="text-xs text-[#857d73]">Chưa tính</span>
                   </div>
-
                 </div>
 
                 <div className="my-7 border-t border-[#d9d0c0]" />
 
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-black">
-                    Tổng tạm tính
-                  </span>
+                  <span className="text-sm font-black">Tổng tạm tính</span>
 
                   <span className="text-2xl font-black text-[#792f3b]">
                     {formatPrice(totalAmount)}
@@ -761,10 +683,9 @@ function Checkout() {
                 </div>
 
                 <p className="mt-5 text-xs leading-6 text-[#857d73]">
-                  Tổng tiền chính thức do Backend xác
-                  nhận khi tạo đơn hàng. Phí vận chuyển,
-                  nếu có, sẽ được xác định theo quy trình
-                  thanh toán hiện tại.
+                  Tổng tiền chính thức do Backend xác nhận khi tạo đơn hàng. Phí
+                  vận chuyển, nếu có, sẽ được xác định theo quy trình thanh toán
+                  hiện tại.
                 </p>
 
                 {/* XÁC NHẬN ĐẶT HÀNG */}
@@ -778,9 +699,7 @@ function Checkout() {
                     ? "ĐANG XỬ LÝ ĐƠN HÀNG..."
                     : "PLACE ORDER / ĐẶT HÀNG"}
 
-                  {!submitting && (
-                    <span aria-hidden="true">→</span>
-                  )}
+                  {!submitting && <span aria-hidden="true">→</span>}
                 </button>
 
                 <p className="mt-4 text-center text-xs text-[#857d73]">
@@ -793,21 +712,16 @@ function Checkout() {
                 >
                   ← QUAY LẠI GIỎ HÀNG
                 </Link>
-
               </div>
 
               <div className="mt-5 border-l-[3px] border-[#792f3b] bg-[#ebe5da] px-6 py-5">
-                <p className="font-serif text-lg italic">
-                  Beyond the pitch.
-                </p>
+                <p className="font-serif text-lg italic">Beyond the pitch.</p>
 
                 <p className="mt-2 text-xs leading-6 text-[#68635c]">
                   Football Vintage / Heritage Sportswear.
                 </p>
               </div>
-
             </aside>
-
           </div>
         )}
       </div>

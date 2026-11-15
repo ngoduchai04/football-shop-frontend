@@ -1,9 +1,6 @@
 import axios from "axios";
 
-// Kết nối Backend thông qua Vite Proxy.
-// Sử dụng URL tương đối để hoạt động trên
-// cả máy tính và điện thoại.
-
+// API dùng đường dẫn tương đối qua Vite Proxy.
 const api = axios.create({
   baseURL: "",
   headers: {
@@ -11,21 +8,26 @@ const api = axios.create({
   },
 });
 
-// Tự động thêm JWT vào request nếu có.
-// Giữ nguyên cơ chế xác thực hiện tại.
 api.interceptors.request.use(
   (config) => {
     const token = sessionStorage.getItem("footballshop_token");
 
-    if (token) {
+    const url = config.url || "";
+
+    // Không gửi JWT cũ khi đăng nhập hoặc đăng ký.
+    const isPublicAuthRequest = /^\/api\/auth\/(login|register)(?:\?|$)/.test(
+      url,
+    );
+
+    if (isPublicAuthRequest) {
+      delete config.headers.Authorization;
+    } else if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
 
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  },
+  (error) => Promise.reject(error),
 );
 
 export default api;
